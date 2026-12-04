@@ -327,7 +327,7 @@ function build(list,hold){
   g.innerHTML='';exp=-1;
   tiles=list.map((it,i)=>{
     const el=document.createElement('div');el.className='it'+(it.ty==='vid'?' v':'');
-    const im=new Image();im.alt=it.n;im.decoding='async';   // src is set by layout() (micro or normal thumbnail, depending on the tile size)
+    const im=new Image();im.alt=it.n;im.decoding='async';im.loading='lazy';   // lazy: only tiles near the screen download. src is set by layout() (micro or normal thumbnail, depending on the tile size)
     const info=document.createElement('div');info.className='info';
     info.innerHTML=`<b>${it.d} &middot; ${it.k}</b>${it.t} KST${it.l?' &middot; '+it.l:''}`;
     const x=document.createElement('div');x.className='x';x.textContent='✕';
@@ -360,18 +360,17 @@ function startRise(){
   g.style.visibility='';
   const now=performance.now();
   holding=false;scrollTo(0,0);
-  const v=tiles[0]&&tiles[0].el.querySelector('video');if(v){try{v.currentTime=0}catch(e){}playVid(v)}   // the opening video starts only now, when the screen appears
+  const v=tiles[0]&&tiles[0].el.querySelector('video');if(v){v.preload='auto';try{v.currentTime=0}catch(e){}playVid(v)}   // the opening video starts only now, when the screen appears
   tiles.forEach(T=>{if(T.rd!=null){T.start=now+T.rd;T.on=true;T.rd=null}});
   setTimeout(()=>document.documentElement.classList.remove('intro'),2200);
   kick();
 }
-/* resolves when the images near the first screen (and the opening video) are ready */
+/* resolves when the images near the first screen are ready (max 15 s) */
 function waitTiles(){
   const vh=innerHeight;
   const pend=tiles.filter(T=>T.y.t<=vh+300).map(T=>new Promise(res=>{const im=T.im;
     if(im.complete&&im.naturalWidth)return res();im.addEventListener('load',res,{once:true});im.addEventListener('error',res,{once:true})}));
-  const v=tiles[0]&&tiles[0].el.querySelector('video');
-  if(v)pend.push(new Promise(res=>{if(v.readyState>=3)return res();v.addEventListener('canplay',res,{once:true});v.addEventListener('error',res,{once:true})}));
+  /* the opening video is NOT awaited: phones (iOS) never preload a video before play(), which made every load wait out the timeout */
   return Promise.race([Promise.all(pend),new Promise(res=>setTimeout(res,15000))]);
 }
 /* tab / date change: build while hidden, wait until loaded, then let the tiles rise */
@@ -417,7 +416,8 @@ function open(i){
     const bd=document.createElement('div');bd.className='bd';bd.style.backgroundImage=`url(${T.it.poster})`;T.im.after(bd);
     let v=T.auto;T.auto=null;
     if(v){v.classList.remove('auto');v.muted=false;v.controls=true;v.onclick=e=>e.stopPropagation();playVid(v)}
-    else{v=document.createElement('video');v.src=T.it.src;v.controls=true;v.playsInline=true;v.loop=true;v.poster=T.it.poster;v.preload='auto';v.onclick=e=>e.stopPropagation();bd.after(v);if(!holding)playVid(v)}
+    else{v=document.createElement('video');v.src=T.it.src;v.controls=true;v.playsInline=true;v.loop=true;v.poster=T.it.poster;v.preload=holding?'none':'auto';   // while held, the video must not hog the bandwidth the images need
+    v.onclick=e=>e.stopPropagation();bd.after(v);if(!holding)playVid(v)}
   }
   else{const f=new Image();f.src=`full/${T.it.n}.webp`;f.className='full';f.onload=()=>f.classList.add('ld');T.im.after(f);T.full=f}
 }
