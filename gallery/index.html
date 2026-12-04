@@ -20,7 +20,7 @@ h1 .gl{color:var(--mute);font-weight:400}
 #zoom::-moz-range-track{height:1px;background:var(--fg)}
 #zoom::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:12px;background:var(--fg);border:0;border-radius:0;margin-top:-6px}
 #zoom::-moz-range-thumb{width:8px;height:12px;background:var(--fg);border:0;border-radius:0}
-@media(max-width:640px){#zoomw{order:3;flex-basis:100%;max-width:none;margin:10px 0 0}}
+@media(max-width:640px){#zoomw{order:3;flex:0 0 76%;max-width:none;margin:10px 0 0}}
 .tiny .info{display:none}
 .tiny .mk{width:14px;height:14px;font-size:9px;top:2px;left:2px}
 #dates{flex-basis:100%;display:flex;gap:4px;overflow-x:auto;padding-top:8px;scrollbar-width:none}
@@ -224,10 +224,12 @@ function stepP(P,m,dt){
 }
 let Z=100;   // thumbnail size slider: 100 = normal, 0 = as many columns as fit the whole gallery on one screen
 function baseCols(){const w=innerWidth;return w>1400?6:w>1000?5:w>700?4:w>480?3:2}
+const phone=()=>innerWidth<=640;
 function cols(){
-  const b=baseCols();if(Z>=100)return b;
+  const b=baseCols(),z=phone()?50+Z/2:Z;   // phones: the smallest size is today's 50% position (lighter on weak devices)
+  if(z>=100)return b;
   const N=Math.max(tiles.length,1),mx=Math.max(b,Math.min(64,Math.ceil(Math.sqrt(N*(g.clientWidth||innerWidth)/Math.max(300,innerHeight-110)))));
-  return Math.max(b,Math.round(b*Math.pow(mx/b,(100-Z)/100)));
+  return Math.max(b,Math.round(b*Math.pow(mx/b,(100-z)/100)));
 }
 const microSrc=it=>it.ty==='vid'?`micro/v_${it.n}.webp`:`micro/${it.n}.webp`;
 
@@ -333,7 +335,8 @@ function build(){
     const key=i=>i.c>=0?i.c+rnd()*JIT:360+(i.v||0)*3.6+rnd()*JIT*.8;
     list.forEach(i=>i._k=key(i));list.sort((a,b)=>a._k-b._k);
   }
-  if(filter==='all'){const v=list.filter(i=>i.ty==='vid');if(v.length){const pick=v[Math.floor(Math.random()*v.length)];list.splice(list.indexOf(pick),1);list.unshift(pick)}}   // a video always comes first
+  if(filter==='all'){let v=list.filter(i=>i.ty==='vid');if(phone()){const ls=v.filter(i=>i.w>i.h);if(ls.length)v=ls}   // phones: a landscape video first
+    if(v.length){const pick=v[Math.floor(Math.random()*v.length)];list.splice(list.indexOf(pick),1);list.unshift(pick)}}   // a video always comes first
   tiles=list.map((it,i)=>{
     const el=document.createElement('div');el.className='it'+(it.ty==='vid'?' v':'');
     const im=new Image();im.alt=it.n;im.loading='lazy';im.decoding='async';im.src=src(it);
