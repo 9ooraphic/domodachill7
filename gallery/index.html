@@ -12,7 +12,7 @@ body{background:transparent;color:var(--fg);font:14px/1.5 -apple-system,"Helveti
 header{flex-wrap:wrap;position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:baseline;padding:14px clamp(10px,2vw,24px);background:transparent}
 h1{font-size:15px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:10px}
 h1 .back{color:var(--fg);text-decoration:none}
-h1 .wm{height:22px;width:auto;display:block;filter:brightness(0) invert(1)}
+h1 .wm{height:22px;width:auto;display:block;filter:var(--logo-filter,brightness(0) invert(1));transition:filter .4s}
 h1 .gl{color:var(--mute);font-weight:400}
 #zoomw{flex:1;max-width:380px;margin:0 28px;align-self:center;display:flex}
 #zoom{width:100%;-webkit-appearance:none;appearance:none;height:14px;background:transparent;cursor:pointer;margin:0}
@@ -413,14 +413,23 @@ let rq=0;addEventListener('resize',()=>{if(rq)return;rq=requestAnimationFrame(()
 addEventListener('keydown',e=>{if(e.key==='Escape'&&exp>=0)toggle(exp)});
 /* header text follows the sky: light text on a dark (night) sky, dark text on a bright one */
 function tone(){const l=window.SKY&&typeof SKY.lum==='number'?SKY.lum:.68,r=document.documentElement.style;
-  r.setProperty('--fg',l<.5?'#fff':'#424243');r.setProperty('--mute',l<.5?'rgba(255,255,255,.65)':'rgba(66,66,67,.6)')}
-tone();setInterval(tone,1500);
+  r.setProperty('--fg',l<.5?'#fff':'#424243');r.setProperty('--logo-filter',l<.5?'brightness(0) invert(1)':'none');   // wordmark follows the menu colour: white at night, #424243 by day
+  r.setProperty('--mute',l<.5?'rgba(255,255,255,.65)':'rgba(66,66,67,.6)')}
+tone();setInterval(tone,400);
 if(EDIT){
   document.getElementById('mclear').onclick=()=>{if(!marks.size||!confirm('Clear all marks?'))return;marks.clear();tiles.forEach(T=>T.el.classList.remove('marked'));saveMarks()};
   document.getElementById('mcopy').onclick=()=>{const t=[...marks].join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>prompt('Marked list',t))};
   pruneMarks();saveMarks();
 }
 preload().then(()=>{build();document.body.classList.add('ready');document.getElementById('loader').classList.add('done')});
+</script>
+<!-- 주소 뒤에 ?debug=1 을 붙이면 하늘 시간바(sky-debug.js)가 뜬다. -->
+<script>
+  if (new URLSearchParams(location.search).get('debug') === '1') {
+    const debug = document.createElement('script');
+    debug.src = '../assets/js/sky-debug.js?v=2';
+    document.body.append(debug);
+  }
 </script>
 </body>
 </html>

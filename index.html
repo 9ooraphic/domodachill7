@@ -46,5 +46,13 @@
   <script src="assets/js/sky.js?v=4"></script>
   <script src="assets/js/weather.js?v=3"></script>
   <script src="assets/js/intro.js"></script>
+<!-- 주소 뒤에 ?debug=1 을 붙이면 하늘 시간바(sky-debug.js)가 뜬다. -->
+<script>
+  if (new URLSearchParams(location.search).get('debug') === '1') {
+    const debug = document.createElement('script');
+    debug.src = 'assets/js/sky-debug.js?v=2';
+    document.body.append(debug);
+  }
+</script>
 </body>
 </html>
