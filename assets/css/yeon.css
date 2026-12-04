@@ -1,0 +1,1236 @@
+/* domodachill — 연 (project page)
+   ------------------------------------------------------------------ */
+
+:root {
+  --ink: #424243;
+  --bg: #ffffff;
+
+  /* 하늘 — assets/js/sky.js 가 시간에 맞춰 색만 갈아끼운다.
+     여기 값은 스크립트가 돌기 전 첫 화면에 쓰이는 기본색(한낮)이다 */
+  --sky-1: #5361cc;   /* 위 */
+  --sky-2: #8b9ae0;   /* 가운데 */
+  --sky-3: #c7cbe8;   /* 아래 */
+  --glow-a: 0;        /* 해 뜨고 질 때 아래가 물드는 빛의 세기 */
+  --glow-x: 50%;      /*   그 빛이 서는 가로 위치 (해의 방위) */
+  --glow-c: #ff9a55;  /*   그 빛의 색 */
+
+  /* 연 폭. 꼬리까지 합치면 약 2.83배 높이가 된다 */
+  --kw: min(25vh, 44vw, 270px);
+  --kh: calc(var(--kw) * 1.4170);      /* 1964 : 2783 */
+  --tail-h: calc(var(--kw) * 1.4114);  /* 1964 : 2772 */
+  /* 책 두께. 0 = 부피감 없이 종이 한 장 (예전 값 .029) */
+  --book-thickness: 0;
+  --d: calc(var(--kw) * var(--book-thickness));         /* 책 두께 */
+
+  /* 연을 화면 가운데보다 위로 올리는 정도 (꼬리 길이 대비).
+     꼬리를 뺐으므로 0 — 연이 늘 화면 한가운데에 선다.
+     꼬리를 다시 달면 0.32 로 되돌리면 된다 (JS 가 읽어서 같이 맞춘다) */
+  --lift: 0;
+
+  /* 줄연에 달리는 포스터 : 210.59 × 297, 꼬리 210.59 × 257.59 */
+  --ph: calc(var(--kw) * 1.41033);
+  --rh: calc(var(--kw) * 1.22319);
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+/* 캔버스 색 = 하늘 맨 위 색. sky.js 가 지금 하늘 맨 위 색(덮인 막 포함)으로 바꾼다.
+   iOS 26 Safari 상태바도 이 색을 따른다 */
+html { background: var(--sky-1); }
+
+body {
+  background: transparent;      /* 하늘은 아래 .sky-bg 가 칠한다 */
+  color: var(--ink);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  font-family: "proxima-nova-hangeul", "Apple SD Gothic Neo", sans-serif;
+  font-weight: 300;
+  font-style: normal;
+}
+
+.sky {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  perspective: 1500px;                 /* 3D 뒤집기용 */
+  perspective-origin: 50% 42%;
+}
+
+.yeon-menu {
+  --menu-inset: clamp(22px, 3vh, 28px);
+  position: absolute;
+  top: var(--menu-inset);
+  left: calc(var(--menu-inset) + 6px);
+  z-index: 3;
+  display: grid;
+  justify-items: start;
+  color: #fff;
+  font-family: "adobe-garamond-pro", serif;
+  font-size: 22px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.62;
+}
+
+.yeon-menu button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transform-origin: left center;
+  transition: transform 180ms ease-out, opacity 180ms ease-out, margin-bottom 320ms ease-out;
+}
+
+@media (hover: hover) {
+  .yeon-menu button:hover {
+    opacity: .8;
+    transform: scale(1.06);
+  }
+}
+
+.yeon-menu button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
+.yeon-menu button::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 2px;
+  height: 1px;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.yeon-menu button:is([aria-pressed="true"], [aria-expanded="true"]):not(:last-child) {
+  margin-bottom: 4px;
+}
+
+.yeon-menu button:is([aria-pressed="true"], [aria-expanded="true"])::after {
+  transform: scaleX(1);
+  transition: transform 320ms ease-out;
+}
+
+.info-panel {
+  /* 등장할 때 왼쪽으로 살짝 지나쳐도 오른쪽 끝은 화면 밖에 남긴다. */
+  --panel-overscan: 20px;
+  /* 가운데보다 이만큼 위에 선다. 높이 한계(max-height)를 줄여서 올리면 긴 글(About)이
+     넘쳐 천이 꺼지므로 (글이 넘치면 천 대신 평범한 상자로 보인다) 자리만 옮긴다.
+     transform 이 아니라 translate 라 날아 들고 나는 애니메이션과 따로 논다 */
+  --panel-lift: 28px;
+  position: absolute;
+  inset: 0 calc(-1 * var(--panel-overscan)) 0 auto;
+  translate: 0 calc(-1 * var(--panel-lift));
+  z-index: 4;
+  width: calc(min(382px, 100% - 16px) + var(--panel-overscan));
+  height: fit-content;
+  max-height: calc(100% - 32px);
+  margin-block: auto;
+  display: flex;
+  overflow: hidden;
+  border-radius: 16px 0 0 16px;
+  background: rgba(255, 255, 255, .38);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+  color: #fff;
+  cursor: auto;
+  visibility: hidden;
+  transform: translateX(100%);
+  transition: transform 400ms cubic-bezier(.5, 0, .6, 1), visibility 0s 400ms;
+}
+
+.info-panel:not([inert]) {
+  visibility: visible;
+  transform: translateX(0);
+  transition: transform 600ms cubic-bezier(.18, .74, .24, 1.16);
+}
+
+/* 임시 시간바가 패널 본문을 가리지 않도록 한다. */
+.sky:has(.info-panel:not([inert]), .work[open]) ~ :is(.skydbg, .skydbg-open) {
+  visibility: hidden;
+}
+
+.info-content {
+  width: calc(100% - var(--panel-overscan));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 36px clamp(20px, 5vw, 28px) 28px;
+}
+
+.info-image {
+  display: block;
+  width: min(100%, 293px);
+  height: auto;
+  margin: 0 auto clamp(20px, 4vh, 32px);
+}
+
+.info-content p {
+  margin: 0;
+  font-size: clamp(16px, 2vw, 18px);
+  line-height: 1.55;
+  text-align: justify;
+  text-justify: inter-character;
+  text-align-last: start;
+  text-shadow: 0 1px 6px rgba(24, 26, 52, .45);
+}
+
+.info-close {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: calc(6px + var(--panel-overscan));
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.info-close::before,
+.info-close::after {
+  content: '';
+  position: absolute;
+  inset: 50% 12px auto;               /* 42px 상자 안에 18px 짜리 X */
+  height: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.info-close::after { transform: rotate(-45deg); }
+
+/* 하늘 배경 : 시간에 따라 바뀌는 그라디언트 (색은 sky.js 가 넣는다) */
+.sky-bg {
+  /* 보이는 화면에 딱 맞춰 고정 — 위끝은 --sky-1, 아래끝은 --sky-3 이 되어야
+     브라우저 막대 색(theme-color, 바탕색, .safari-edge)과 이음매 없이 맞는다 */
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  background: linear-gradient(to bottom,
+              var(--sky-1) 0%, var(--sky-2) 52%, var(--sky-3) 100%);
+}
+
+/* iOS Safari 주소창 둘레 색을 정해 주는 얇은 띠 (sky.js 가 iOS 에서만 붙이고 칠한다).
+   화면 밖으로 8px 빠져 4px 만 걸치고, 그 자리 하늘과 같은 색이라 안 보인다.
+   Safari 는 화면 끝 3~4px 안, 가로 80% 이상인 fixed 요소의 background-color 를 읽는다.
+   위끝에는 두지 않는다 — 연·포스터 머리를 4px 덮어 틈처럼 보였다 */
+.safari-edge {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 50;
+}
+.safari-edge--bottom { bottom: -8px; }
+
+/* 해가 뜨고 지는 쪽 아래가 따뜻하게 물드는 빛.
+   박명 바깥에서는 --glow-a 가 0 이라 아예 보이지 않는다.
+   통째로 끄려면 sky.js 맨 위 CFG.glow 를 false 로 두면 된다 */
+.sky-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(118% 64% at var(--glow-x) 103%,
+              var(--glow-c) 0%, transparent 64%);
+  opacity: var(--glow-a);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* 하늘 아래끝을 한 가지 색(--sky-edge-b, sky.js 가 넣는다)으로 모은다.
+   노을빛이 한쪽만 진해도 아래끝은 가로로 고르게 되어, iOS Safari 가
+   주소창 둘레에 칠하는 단색(.safari-edge--bottom)과 이음매 없이 이어진다.
+   노을빛(::after) 위에 앉아야 하므로 z-index: 1 */
+.sky-bg-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18%;
+  z-index: 1;
+  background: linear-gradient(to bottom, transparent, var(--sky-edge-b, var(--sky-3)));
+}
+
+/* 비와 눈이 연 뒤와 앞을 지나가도록 합성한다. */
+.sky-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sky-fx--far { z-index: 0; }
+
+/* 접힌 책을 조금 올려 긴 꼬리가 내려갈 공간을 만든다. */
+.stage {
+  position: relative;
+  z-index: 1;
+  width: var(--kw);
+  height: var(--kh);
+  --folded-lift: clamp(20px, var(--rh) * .20, 48px);
+  transform: translateY(calc(-1 * (var(--folded-lift) * (1 - var(--sp, 0)) + var(--tail-h) * var(--lift) * var(--sp, 0))));
+  /* 뒤쪽 줄연을 먼저 합성하고, 그 위에 휘어진 표지를 그린다. */
+  --flight-origin: 50% calc(50% - 8svh);
+  perspective: 1500px;
+  perspective-origin: var(--flight-origin);
+
+  /* 펼칠수록 책 두께가 0 으로 줄어든다 → 투명한 면이 한 군데도 안 생긴다.
+     (--sp 가 달려 있는 건 이 요소뿐이라 :root 가 아니라 여기서 적는다.
+      --d 는 앞뒤 면과 두께 면이 모두 물려받아 쓴다) */
+  --d: calc(var(--kw) * var(--book-thickness) * (1 - var(--sp, 0)));
+}
+
+.kite {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* 잡기·호버 판정은 JS 가 연의 화면 영역으로 직접 한다
+   (3D 변환된 요소는 브라우저 히트테스트가 들쭉날쭉하다) */
+.sky { touch-action: none; }
+.sky:has(.info-panel:not([inert]), .work[open]) { touch-action: auto; }
+.sky.over { cursor: grab; }
+.sky.held { cursor: grabbing; }
+
+.kite-toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.kite-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
+
+.face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  /* 커버가 흰 바탕이라 흰 화면에서 실루엣이 보이도록 (연 전체에 걸면 3D 가 평면화된다) */
+  /* --b : 면의 법선과 빛의 각도로 JS 가 매 프레임 넣는 밝기 */
+  filter: drop-shadow(0 12px 22px rgba(20, 40, 70, .22))
+          drop-shadow(0 2px 3px rgba(20, 40, 70, .12))
+          brightness(var(--b, 1));
+}
+
+.face.front { transform: translateZ(calc(var(--d) / 2)); }
+
+.face.back  {
+  transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
+  background: #fff;
+}
+
+.face.back::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("../../backcover.svg") center / 100% 100% no-repeat;
+  /* 책의 뒤는 맨 뒷장(뒤표지)의 뒷면이다 — 흰 종이 너머로 뒤표지 그림이
+     거울처럼 아주 옅게 비친다 (WebGL 표지 메시와 같게). 펼치면 사라진다. */
+  transform: scaleX(-1);
+  opacity: clamp(0, calc(.16 - var(--sp, 0)), .16);
+}
+
+/* ------------------------------------------------------------------ */
+/* 책 두께                                                              */
+/* ------------------------------------------------------------------ */
+
+/* 책 두께. 펼치면 연이 '책' 이기를 그만두고 종이 한 장이 되므로 걷어 낸다.
+
+   예전에는 투명도로 지웠는데, 그러면 걷히는 동안 두께 면이 반투명해져
+   뒤에 있는 포스터가 그 면을 통해 비친다. 책이 찢어지고 그 틈으로 뒤
+   연이 뚫고 올라온 것처럼 보이는 게 이것 때문이었다.
+   그래서 투명하게 만들지 않고 '얇아지게' 한다 (아래 .stage 의 --d). */
+.edge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #fff;
+  filter: brightness(var(--b, 1));
+}
+
+.edge.side {                      /* 좌우 : 두께 × 높이 */
+  width: var(--d);
+  height: var(--kh);
+  margin-left: calc(var(--d) / -2);
+  margin-top: calc(var(--kh) / -2);
+}
+
+.edge.cap {                       /* 위아래 : 폭 × 두께 */
+  width: var(--kw);
+  height: var(--d);
+  margin-left: calc(var(--kw) / -2);
+  margin-top: calc(var(--d) / -2);
+}
+
+.spine   { transform: rotateY(-90deg) translateZ(calc(var(--kw) / 2)); }
+.fore    { transform: rotateY(90deg)  translateZ(calc(var(--kw) / 2)); }
+.cap-top { transform: rotateX(90deg)  translateZ(calc(var(--kh) / 2)); }
+.cap-bot { transform: rotateX(-90deg) translateZ(calc(var(--kh) / 2)); }
+
+/* 제본 쪽은 접힌 면이라 매끈하게, 그늘이 살짝 */
+.spine {
+  background:
+    linear-gradient(to right,
+      rgba(66, 66, 67, .22), rgba(66, 66, 67, .05) 42%,
+      rgba(66, 66, 67, .09) 72%, rgba(66, 66, 67, .20)),
+    #fff;
+}
+
+/* 책배·위·아래는 종이가 쌓인 면 */
+/* 지금은 두께를 아예 뺐다 (--book-thickness: 0). 두께 면은 그리지 않는다.
+   되살리려면 --book-thickness 를 되돌리고 아래 display: none 을 지운다 */
+.edge { display: none; }
+
+.fore {
+  background:
+    repeating-linear-gradient(to right,
+      rgba(66, 66, 67, .17) 0 .5px, rgba(66, 66, 67, 0) .5px 2.2px),
+    linear-gradient(to right, rgba(66, 66, 67, .14), rgba(66, 66, 67, .02) 45%, rgba(66, 66, 67, .12)),
+    #fff;
+}
+
+.cap-top, .cap-bot {
+  background:
+    repeating-linear-gradient(to bottom,
+      rgba(66, 66, 67, .15) 0 .5px, rgba(66, 66, 67, 0) .5px 2.2px),
+    linear-gradient(to bottom, rgba(66, 66, 67, .13), rgba(66, 66, 67, .02) 45%, rgba(66, 66, 67, .12)),
+    #fff;
+}
+
+.cap-bot { box-shadow: 0 0 0 0 transparent; }
+
+/* ------------------------------------------------------------------ */
+/* 줄연 : 한 줄에 이어 달린 연들                                          */
+/* ------------------------------------------------------------------ */
+
+.train {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  perspective: 1500px;
+  perspective-origin: var(--flight-origin);
+  pointer-events: none;                /* 잡는 건 맨 앞 연만 */
+}
+
+.train:not(.live) .car .sheet { visibility: hidden; }
+
+.car {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--kw);
+  height: var(--ph);
+  transform-style: preserve-3d;
+  /* 투명도는 쓰지 않는다. 접혀 있을 때는 맨 앞 연 뒤에 그대로 포개져
+     있고, 줄 전체를 .train 의 visibility 로 한 번에 감춘다 */
+}
+
+.car .sheet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 10px 18px rgba(20, 40, 70, .20))
+          drop-shadow(0 2px 3px rgba(20, 40, 70, .10));
+}
+
+/* 띠가 매 프레임 다시 그려지는데 포스터까지 같이 다시 그리면 무거운 svg 라
+   프레임이 1/3 로 떨어진다 → 따로 떼어 둔다. 다만 접혀 있을 때까지 레이어를
+   붙들고 있으면 메모리만 먹으므로 펼쳐져 있는 동안에만 붙인다. */
+/* opacity 는 더 이상 건드리지 않으므로 힌트에서 뺀다.
+   (will-change: opacity 는 레이어를 따로 떼어 내 3D 앞뒤 순서를 흐트러뜨린다) */
+.train.live .car        { will-change: transform; }
+/* 포스터 그림에는 레이어 힌트를 주지 않는다.
+   transform/will-change 를 걸면 브라우저가 따로 떼어 합성하는데,
+   그렇게 떨어져 나온 레이어는 3D 앞뒤 순서를 제대로 못 지켜서
+   뒤쪽 포스터가 맨 앞 책을 뚫고 올라온 것처럼 보인다. */
+
+/* 포스터마다 달리는 띠 두 줄 (좌표·모양은 JS 가 매 프레임 그린다) */
+.car .rib {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: var(--rh);
+  overflow: visible;
+}
+
+/* ------------------------------------------------------------------ */
+/* 작품 설명창                                                           */
+/* ------------------------------------------------------------------ */
+
+.sky.pick { cursor: pointer; }        /* 뒤 연 위 — 눌러보라는 표시 */
+
+.work {
+  --work-controls-space: calc(max(20px, env(safe-area-inset-bottom)) + 56px);
+  --work-nudge: 16px;                 /* 가운데보다 이만큼 아래에 선다 (위 여백을 그 두 배 더 둔다) */
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+  align-items: center;
+  justify-content: center;
+  /* 위아래 여백을 똑같이 둔다 — 아래 스위치 자리만큼 위도 비워야 포스터와 글이
+     화면 위아래 가운데에 선다 (아래만 비우면 그만큼 위로 쏠린다) */
+  padding: calc(4vh + var(--work-controls-space) + 2 * var(--work-nudge)) clamp(20px, 5vw, 80px)
+           calc(4vh + var(--work-controls-space));
+  background: rgba(16, 32, 54, .52);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.work[open] { display: flex; }
+.work::backdrop { background: transparent; }
+.work.on  { opacity: 1; }
+.work.out { opacity: 0; pointer-events: none; transition: opacity 260ms ease; }
+
+.work-row {
+  display: flex;
+  align-items: flex-end;              /* 글이 포스터 아래쪽에 맞춰 선다 */
+  gap: clamp(22px, 3.5vw, 64px);
+  max-width: 1500px;
+  max-height: 100%;
+  width: 100%;
+  justify-content: center;
+  transform: translateY(106vh);       /* 평소엔 화면 아래에 내려가 있다 */
+  will-change: transform;
+}
+
+/* 화면 밑에서 쑥 올라와 살짝 지나쳤다가 제자리에 앉는다 (쫀득하게).
+   거리가 멀어서 곡선만으로는 튕김을 조절할 수 없으므로 마디를 직접 찍는다.
+   길이를 고치면 yeon.js 의 OPEN_MS / CLOSE_MS 도 같이 고쳐야 한다. */
+/* 끝난 뒤 머무는 자리는 규칙에도 적어 둔다 (fill 만 믿지 않는다) */
+.work.on  .work-row { transform: none;               animation: workUp   600ms forwards; }
+.work.out .work-row { transform: translateY(106vh);  animation: workDown 400ms forwards; }
+
+@keyframes workUp {
+  0%   { transform: translateY(106vh); animation-timing-function: cubic-bezier(.18, .74, .24, 1); }
+  64%  { transform: translateY(-1.9vh); animation-timing-function: cubic-bezier(.42, 0, .5, 1); }
+  84%  { transform: translateY(.75vh);  animation-timing-function: cubic-bezier(.4, 0, .4, 1); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes workDown {
+  0%   { transform: translateY(0);     animation-timing-function: cubic-bezier(.3, 0, .6, 1); }
+  16%  { transform: translateY(-1.5vh); animation-timing-function: cubic-bezier(.5, 0, .78, .3); }
+  100% { transform: translateY(106vh); }
+}
+
+/* 움직임을 줄이도록 설정한 기기에서는 그냥 떠오른다 */
+@media (prefers-reduced-motion: reduce) {
+  .yeon-menu button { transition: none; }
+  .yeon-menu button:hover { transform: none; }
+  .yeon-menu button:is([aria-pressed="true"], [aria-expanded="true"])::after,
+  .info-panel,
+  .info-panel:not([inert]) { transition: none; }
+  .work-row { transform: none; }
+  .work, .work-text { transition: none; }
+  .work.on .work-row, .work.out .work-row { animation: none; transform: none; }
+}
+
+/* 눌린 포스터 : 제자리에서 커져 나온다 */
+.work-sheet {
+  flex: none;
+  height: min(74vh, 820px, 100dvh - 2 * var(--work-controls-space) - 8vh - 2 * var(--work-nudge));
+  width: auto;
+  display: block;
+  box-shadow: 0 24px 60px rgba(10, 25, 45, .38);
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform;
+}
+
+/* 포스터 옆 글 : 작은 이름표(#쪽번호 이름 @인스타그램) 밑에 글 내용.
+   작품 설명(body)은 싣지 않는다 */
+.work-text {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(74vh, 820px);
+  color: #fff;
+  /* 폭을 정해 둔다 — 글이 짧다고 좁아지면 포스터가 옆으로 밀려 작품마다 자리가 달라진다 */
+  flex: none;
+  width: min(360px, 32vw);            /* 한 줄에 열여덟 자 남짓 */
+  padding-bottom: clamp(4px, 2vh, 24px);
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 380ms ease 160ms, transform 420ms cubic-bezier(.2, .7, .3, 1) 160ms;
+  text-shadow: 0 1px 12px rgba(10, 25, 45, .5);
+}
+
+.work.on .work-text { opacity: 1; transform: none; }
+
+.work-heading {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-bottom: .85em;
+  font-size: clamp(14px, 1.1vw, 17px);
+  line-height: 1.4;
+}
+
+.work-title {
+  margin: 0;
+  font-size: 1.06em;
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+
+.work-no {
+  margin-right: .2em;                 /* 뒤의 띄어쓰기 한 칸과 합쳐 이름과 떨어진다 */
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  opacity: .72;
+}
+
+.work-instagram {
+  font-size: .86em;
+  opacity: .75;
+  overflow-wrap: anywhere;            /* 띄어쓰기 없는 긴 아이디도 화면 밖으로 안 나가게 */
+}
+
+/* 글 내용. keep-all 로 어절을 쪼개지 않되, 띄어쓰기 없는 긴 덩어리는
+   넘칠 때만 끊는다(anywhere). works.js 에 적은 \n 은 줄바꿈으로 살린다 */
+.work-lead {
+  margin: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: clamp(15px, 1.3vw, 20px);
+  line-height: 1.65;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.work-lead[hidden] { display: none; }
+
+/* 닫기 */
+.work-x {
+  position: absolute;
+  top: max(env(safe-area-inset-top), clamp(14px, 4vh, 46px));
+  right: max(env(safe-area-inset-right), clamp(12px, 3.5vw, 56px));
+  z-index: 2;
+  width: 44px;                        /* 누르는 자리는 그대로 넉넉히, 그림만 작게 */
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.info-close,
+.work-x {
+  opacity: .85;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.info-close:hover,
+.work-x:hover { opacity: 1; transform: rotate(90deg); }
+
+.work-x::before,
+.work-x::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 19px;
+  height: 1.5px;
+  margin: -.75px 0 0 -9.5px;
+  background: #fff;
+}
+
+.work-x::before { transform: rotate(45deg); }
+.work-x::after  { transform: rotate(-45deg); }
+
+/* 이전 / 다음 작품 : 양옆의 가는 꺾쇠 (닫기 X 와 같은 굵기).
+   세로 자리(--nav-y)는 yeon.js 가 포스터 가운데로 맞춘다 */
+.work-nav {
+  position: absolute;
+  top: var(--nav-y, 50%);
+  z-index: 1;
+  width: 52px;
+  height: 72px;
+  margin-top: -36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: .85;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.work-prev { left:  clamp(8px, 3vw, 56px); }
+.work-next { right: clamp(8px, 3vw, 56px); }
+
+.work-nav::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: solid #fff;
+  border-width: 0 0 1.5px 1.5px;
+  filter: drop-shadow(0 1px 6px rgba(10, 25, 45, .45));
+}
+.work-prev::before { transform: translateX(2px)  rotate(45deg); }
+.work-next::before { transform: translateX(-2px) rotate(-135deg); }
+
+.work-nav:hover { opacity: 1; }
+.work-prev:hover { transform: translateX(-3px); }
+.work-next:hover { transform: translateX(3px); }
+.work-nav:focus-visible { outline: 2px solid #fff; outline-offset: -6px; border-radius: 6px; }
+
+@media (max-width: 860px) {
+  /* 좁은 화면에서는 글이 포스터 밑에 붙고 화면을 거의 다 쓰므로 배경을 더 눌러 준다 */
+  /* 포스터 + 글 자리를 한 덩어리로 화면 위아래 가운데에 세운다.
+     글 자리는 높이를 정해 두고(이름 한 줄 + 글 네 줄), 넘치면 그 안에서 넘긴다 —
+     글 길이에 따라 덩어리 높이가 달라지면 포스터와 양옆 화살표가 작품마다 오르내린다.
+     위아래 여백은 똑같이 아래 스위치 자리만큼 (위의 닫기 X 도 그 안에 들어간다) */
+  .work {
+    --work-pad: calc(max(20px, env(safe-area-inset-top), env(safe-area-inset-bottom)) + 56px);
+    --work-gap: clamp(14px, 2.4dvh, 24px);
+    --work-text-h: 122px;
+    background: rgba(14, 28, 48, .86);
+    padding: calc(var(--work-pad) + 2 * var(--work-nudge)) 18px var(--work-pad);
+  }
+  .work-row {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--work-gap);
+  }
+  /* 폭은 양옆 화살표(54px씩)를 남기고 들어와야 하므로, 그 폭에 맞는 높이(× 1.41)를
+     넘지 않는다. 높이는 화면에서 여백·글 자리를 뺀 만큼 */
+  .work-sheet { height: min(520px, (100vw - 108px) * 1.41, max(80px, 100dvh - 2 * var(--work-pad) - 2 * var(--work-nudge) - var(--work-gap) - var(--work-text-h))); }
+  /* 포스터 옆 여백이 좁으므로 화살표를 바짝 붙이고 조금 줄인다 */
+  .work-nav { width: 44px; }
+  .work-prev { left:  max(2px, env(safe-area-inset-left)); }
+  .work-next { right: max(2px, env(safe-area-inset-right)); }
+  .work-nav::before { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+  .work-text { width: min(100%, 330px); height: var(--work-text-h); max-height: none; padding-bottom: 0; text-align: center; }
+  .work-heading { justify-content: center; margin-bottom: .55em; font-size: 14px; }
+  .work-lead { font-size: 14.5px; line-height: 1.6; }
+}
+
+/* 꼬리 : 연 바로 아래에 같은 평면으로 붙는다 */
+.tail {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: var(--tail-h);
+  overflow: visible;                   /* 펄럭이며 상자 밖으로 나가므로 */
+  pointer-events: none;
+}
+
+/* 끈 3가닥과 매달린 자음 (위치·크기·밝기는 JS 가 매 프레임 계산) */
+.string {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 20;             /* tail.svg 의 선 굵기 */
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.letter {
+  font-family: 'Sandoll MyeongjoNeo1', AppleMyungjo, 'Nanum Myeongjo',
+               'Apple SD Gothic Neo', serif;
+  font-weight: 500;
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+}
+
+/* 꼬리 — 지금은 yeon.html 에서 빼 두었다.
+   다시 달면 펼치는 정도(--sp)에 맞춰 같이 따라 나온다 */
+.tail {
+  filter: drop-shadow(0 8px 16px rgba(20, 40, 70, .18));
+  opacity: var(--sp, 0);
+}
+
+@media (max-width: 760px) {
+  :root { --kw: min(26.5vh, 53vw, 265px); }
+}
+
+/* 메뉴 설명 — 오른쪽 가장자리를 고정한 흰 천 */
+.info-panel {
+  border-radius: 0;
+  backdrop-filter: none;
+  background: #fff;
+  box-shadow: none;
+  color: #141414;
+}
+.info-panel p { text-shadow: none; }
+.info-panel .info-close { color: inherit; }
+
+.info-panel.has-cloth { overflow: visible; background: transparent; }
+.has-cloth > .info-content { opacity: 0; }
+.cloth-surface {
+  display: none;
+  --cloth-padding: 48px;
+  position: absolute;
+  top: calc(-1 * var(--cloth-padding));
+  left: calc(-1 * var(--cloth-padding));
+  width: calc(100% + 2 * var(--cloth-padding));
+  height: calc(100% + 2 * var(--cloth-padding));
+  pointer-events: none;
+}
+.has-cloth > .cloth-surface { display: block; }
+
+/* ------------------------------------------------------------------ */
+/* 연줄과 얼레 — 접혀 있는 첫 화면에서 책을 날리라고 알려 준다           */
+/* ------------------------------------------------------------------ */
+
+/* 책 아래 가운데, 연줄이 매인 자리. 화면 위치만 읽는다 (yeon.js) */
+.kite-knot {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 0;
+  height: 0;
+  transform: translateZ(calc(var(--d) / 2));
+  pointer-events: none;
+}
+
+.kite-line {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0;
+  pointer-events: none;
+}
+.kite-line path {
+  fill: none;
+  stroke: rgb(248 226 82 / .9);    /* 얼레에 감긴 노란 실 */
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+/* 얼레는 메뉴와 같은 왼쪽 줄에 맞춰 아래에 둔다.
+   캔버스는 얼레보다 넉넉히 커서 (기울고 끌려도 안 잘리게) 그만큼 바깥으로 물린다.
+   얼레 반지름 = 캔버스 폭의 0.3 (reel.js) */
+.reel {
+  --menu-inset: clamp(22px, 3vh, 28px);
+  --reel-c: 124px;
+  position: absolute;
+  left: calc(var(--menu-inset) + 6px - var(--reel-c) * .2);
+  bottom: max(calc(var(--menu-inset) - 6px - var(--reel-c) * .2), calc(env(safe-area-inset-bottom) - var(--reel-c) * .2));
+  z-index: 3;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 600ms ease, visibility 0s;
+}
+.reel.held { cursor: grabbing; }
+/* 실을 다 풀면 숨 쉬듯 커졌다 작아진다 (--pulse 는 yeon.js 가 매 프레임 준다).
+   transform 은 장면과 함께 밀려나는 데 쓰니 크기는 안쪽에서 따로 키운다 */
+.reel > * { scale: var(--pulse, 1); }
+.reel.away {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 300ms ease, visibility 0s 300ms;
+}
+.reel[hidden] { display: none; }
+.reel:focus-visible { outline: none; }
+.reel:focus-visible .reel-3d { outline: 2px solid #fff; outline-offset: -14px; border-radius: 50%; }
+.reel-3d {
+  display: block;
+  width: var(--reel-c);
+  height: var(--reel-c);
+  filter: drop-shadow(0 4px 8px rgb(20 30 60 / .28));
+  pointer-events: none;
+}
+
+/* 돌리는 방향 화살표 : 얼레 둘레 양옆에 둥근 화살표 두 개.
+   오른쪽은 시계 방향(실 풀기), 왼쪽은 반시계 방향(실 감기). 테두리를 잡고 돌린다.
+   접혀 있는 동안 지금 돌릴 수 있는 쪽 하나만 뜬다 — yeon.js 가 data-turn 에
+   out(감겨 있다 → 풀기) · in(다 풀었다 → 감기) 을 준다. 숨 쉬듯 짙어졌다 옅어진다.
+   나타나고 사라지는 건 stroke-opacity, 숨 쉬는 건 opacity 로 따로 움직인다 */
+.reel-turn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 3px rgb(24 34 54 / .35));
+}
+.reel-turn path {
+  stroke-opacity: 0;
+  transition: stroke-opacity 500ms ease;
+  animation: reel-turn 2.6s ease-in-out infinite;
+}
+@keyframes reel-turn {
+  0%, 100% { opacity: .45; }
+  50%      { opacity: 1; }
+}
+.reel[data-turn="out"] .reel-turn-cw,
+.reel[data-turn="in"] .reel-turn-ccw { stroke-opacity: 1; }
+
+/* 눌러 보라는 알림 : 얼레가 숨 쉬듯 커졌다 작아질 때(--pulse) 커지기 시작할 때마다
+   가운데에서 동그란 물결이 하나 퍼져 테두리 너머로 사라진다. 박자(--beat, --beat-at)는
+   yeon.js 가 얼레의 숨과 맞춰 준다. yeon.js 가 .invite 를 붙였을 때만. 좌표는 얼레 가운데 = 0,0 */
+.reel-tap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 0 1.5px rgb(20 30 60 / .55));   /* 밝은 실패 위에서도 보이게 */
+  transition: opacity 400ms ease;
+}
+.reel.invite .reel-tap { opacity: 1; }
+.reel-tap-ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+.reel.invite .reel-tap-ring { animation: reel-tap-ring 1.25s ease-out var(--beat-at, 0s) infinite; }
+/* 실패 둘레(반지름 17)에서 나와 테두리(30)를 지나 바깥 하늘(47)에서 사라진다 */
+@keyframes reel-tap-ring {
+  0%   { transform: scale(1.6); opacity: 0; }
+  6%   { transform: scale(1.9); opacity: 1; }
+  45%  { opacity: .75; }
+  80%  { transform: scale(5.2); opacity: 0; }
+  100% { transform: scale(5.2); opacity: 0; }
+}
+/* 넓은 화면에선 메뉴 글씨(22px)에 맞춰 조금 키운다 */
+@media (min-width: 761px) {
+  .reel { --reel-c: 140px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reel-turn path { animation: none; opacity: .8; }
+  .reel.invite .reel-tap-ring { animation: none; opacity: .8; transform: scale(3.8); }
+}
+/* 메뉴나 설명창이 떠 있을 때는 걷어 둔다 */
+.sky:has(.menu-toggle[aria-expanded="true"], .info-panel:not([inert]), .work[open]) > :is(.reel, .kite-line) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.page-mode {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 54px;
+  height: 44px;                       /* 누르는 높이는 그대로, 그림(28px)만 작게 */
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.page-mode[hidden],
+.page-mode[hidden] + .page-mode-status,
+.sky:has(.info-panel:not([inert]), .work[open]) > :is(.page-mode, .page-mode-status) { display: none; }
+.page-mode-status {
+  position: absolute;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 48px);
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+  text-shadow: 0 1px 5px #182236;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.page-mode::before, .page-mode::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.page-mode::before {
+  inset: 8px 0;
+  border: 1.5px solid white;
+  background: rgb(20 25 40 / .18);
+  transition: background 200ms;
+}
+.page-mode::after {
+  top: 12px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid white;
+  background: white;
+  transform: translateX(26px);
+  transition: transform 220ms ease-out, background 200ms, border-color 200ms;
+}
+.page-mode[aria-checked="true"]::before { background: white; }
+.page-mode[aria-checked="true"]::after {
+  transform: translateX(0);
+  border-color: #353747;
+  background: transparent;
+}
+.page-mode:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+body:has(.page-mode:not([hidden])) .skydbg { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 54px); }
+@media (prefers-reduced-motion: reduce) {
+  .page-mode::before, .page-mode::after { transition: none; }
+}
+
+.cover-mesh {
+  display: none;
+  position: absolute;
+  left: -50%;
+  top: -50%;
+  width: 200%;
+  height: 200%;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 18px rgba(20, 40, 70, .20))
+          drop-shadow(0 2px 3px rgba(20, 40, 70, .10));
+}
+.kite.flexing > .edge,
+.kite.flexing > .face { visibility: hidden; }
+.kite.flexing .cover-mesh { display: block; }
+
+
+.train-mesh {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 9;
+  display: none;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 8px 13px rgba(20, 40, 70, .2));
+}
+.train.has-mesh .train-mesh { display: block; }
+.train.has-mesh .car .sheet { visibility: hidden; }
+
+.menu-toggle { display: none; }
+
+@media (max-width: 760px) {
+  .menu-toggle {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(17px, env(safe-area-inset-left));
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    width: 44px;                      /* 누르는 자리는 44px 로 넉넉히, 그림만 작게 */
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: white;
+    cursor: pointer;
+  }
+  .menu-toggle span {
+    position: relative;
+    width: 25px;
+    height: 1px;
+    background: currentColor;
+  }
+  .menu-toggle span::before,
+  .menu-toggle span::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+  }
+  .menu-toggle span::before { transform: translateY(-7px); }
+  .menu-toggle span::after { transform: translateY(7px); }
+  .menu-toggle[aria-expanded="true"] span { background: transparent; }
+  .menu-toggle[aria-expanded="true"] span::before { transform: rotate(45deg); }
+  .menu-toggle[aria-expanded="true"] span::after { transform: rotate(-45deg); }
+
+  .sky::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background: rgb(16 26 48 / .40);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    transition: opacity 230ms ease;
+  }
+  .sky:has(.menu-toggle[aria-expanded="true"], .info-panel:not([inert]), .info-panel.flag-exiting)::after {
+    opacity: 1;
+  }
+  .yeon-menu {
+    inset: 0;
+    z-index: 4;
+    grid-template-columns: fit-content(min(78vw, 300px));
+    place-content: center;
+    justify-items: stretch;
+    font-size: clamp(28px, 8vw, 38px);
+    line-height: 1.22;
+    visibility: hidden;
+    transition: visibility 0s 260ms;
+  }
+  .menu-toggle[aria-expanded="true"] + .yeon-menu {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .yeon-menu button {
+    min-height: 54px;
+    padding: .15em 8px;
+    text-align: center;
+    opacity: 0;
+    transform: translateY(-28px);
+    transition: transform 240ms ease-in, opacity 180ms ease-in;
+  }
+  .menu-toggle[aria-expanded="true"] + .yeon-menu button {
+    opacity: 1;
+    transform: translateY(0);
+    transition: transform 420ms cubic-bezier(.21,.83,.31,1.38), opacity 220ms ease-out;
+  }
+  .menu-toggle[aria-expanded="true"] + .yeon-menu button:nth-child(2) { transition-delay: 55ms; }
+  .menu-toggle[aria-expanded="true"] + .yeon-menu button:nth-child(3) { transition-delay: 110ms; }
+  .yeon-menu button:not(:last-child) { border-bottom: 1px solid currentColor; }
+  .yeon-menu button:is([aria-pressed="true"], [aria-expanded="true"]):not(:last-child) { margin-bottom: 0; }
+  .yeon-menu button::after { display: none; }
+  .sky:has(.menu-toggle[aria-expanded="true"], .info-panel.flag-exiting) ~ :is(.skydbg, .skydbg-open) {
+    visibility: hidden;
+  }
+
+  .info-panel {
+    --panel-overscan: 0px;
+    inset: 0;
+    z-index: 5;
+    width: min(348px, calc(100% - 54px));
+    max-height: calc(100% - 112px);
+    margin: auto;
+    transform: none;
+    transition: none;
+    /* 날아오고 빠지는 동작의 회전축은 천을 집는 자리, 곧 닫기(X) 버튼이다.
+       (yeon.js 의 pinX/pinY 와 같은 점이어야 한다) */
+    transform-origin: calc(100% - 27px) 29px;
+  }
+  .info-panel:not([inert]) {
+    transition: none;
+    transform: none;
+  }
+  .info-panel.flag-exiting {
+    visibility: visible;
+  }
+  .info-content { padding: 34px 18px 24px; }
+  .info-image {
+    width: min(100%, 264px);
+    margin-bottom: clamp(16px, 3vh, 24px);
+  }
+  .info-content p {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    /* 좁은 폭에서 양쪽 맞춤은 글자 사이를 벌려 놓으므로 왼쪽 정렬로 둔다. */
+    text-align: start;
+    text-justify: auto;
+  }
+  /* 끌려 늘어난 몸통이 잘리지 않을 만큼 여유를 둔다 */
+  .cloth-surface { --cloth-padding: 140px; }
+}
+
+/* 피씨 : 멈춰 서는 자리는 그대로(오른쪽 가장자리) 두고, 드나드는 모션만
+   모바일과 같게 한다 — 위에서 천이 떨어지고, 집게에 끌려 오른쪽으로 빠진다.
+   그래서 옆에서 밀어 넣던 css 전환은 끈다 (transform 없음 = 제자리). */
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  .info-panel,
+  .info-panel:not([inert]) {
+    transform: none;
+    transition: none;
+  }
+  /* 회전축은 천을 집는 자리, 곧 닫기(X) 버튼 (여기선 덧폭 20px 만큼 안쪽) */
+  .info-panel { transform-origin: calc(100% - 47px) 29px; }
+  .info-panel.flag-exiting { visibility: visible; }
+  /* 끌려 늘어난 몸통이 잘리지 않을 만큼 여유를 둔다 */
+  .cloth-surface { --cloth-padding: 140px; }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .sky::after,
+  .yeon-menu,
+  .yeon-menu button,
+  .menu-toggle[aria-expanded="true"] + .yeon-menu button {
+    transition: none;
+  }
+  .info-panel:not([inert]), .info-panel.flag-exiting { animation: none; }
+}
+
+/* iOS Safari : 화면이 아래 툴바 뒤까지 이어진다 (100lvh). .sky 는 툴바 위까지(100svh)라
+   그 안에서 가운데에 세우면 화면 가운데보다 위로 쏠려 보인다.
+   설명 패널은 툴바 뒤까지 친 높이(100lvh)의 가운데에 세우되, 아랫단이 툴바 위(100svh)에서
+   16~20px 떨어져 있게 높이를 묶는다 (가운데에서 툴바 위까지의 두 배 - 위아래 여백).
+   모바일은 원래 위아래 56px 씩 비우던 한계(100svh - 112px)도 그대로 지킨다 */
+@supports (-webkit-touch-callout: none) {
+  .info-panel {
+    bottom: calc(100svh - 100lvh);
+    max-height: calc(2 * 100svh - 100lvh - 32px);
+  }
+  @media (max-width: 760px) {
+    .info-panel { max-height: min(100svh - 112px, 2 * 100svh - 100lvh - 40px); }
+  }
+}
