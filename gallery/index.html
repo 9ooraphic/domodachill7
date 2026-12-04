@@ -335,8 +335,7 @@ function build(){
     const key=i=>i.c>=0?i.c+rnd()*JIT:360+(i.v||0)*3.6+rnd()*JIT*.8;
     list.forEach(i=>i._k=key(i));list.sort((a,b)=>a._k-b._k);
   }
-  if(filter==='all'){let v=list.filter(i=>i.ty==='vid');if(phone()){const ls=v.filter(i=>i.w>i.h);if(ls.length)v=ls}   // phones: a landscape video first
-    if(v.length){const pick=v[Math.floor(Math.random()*v.length)];list.splice(list.indexOf(pick),1);list.unshift(pick)}}   // a video always comes first
+  if(filter==='all'){const v=list.filter(i=>i.ty==='vid');if(v.length){const pick=v[Math.floor(Math.random()*v.length)];list.splice(list.indexOf(pick),1);list.unshift(pick)}}   // a video always comes first
   tiles=list.map((it,i)=>{
     const el=document.createElement('div');el.className='it'+(it.ty==='vid'?' v':'');
     const im=new Image();im.alt=it.n;im.loading='lazy';im.decoding='async';im.src=src(it);
