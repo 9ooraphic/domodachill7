@@ -154,7 +154,7 @@ footer{text-align:center;color:var(--mute);padding:0 0 40px;font-size:12px}
 <body>
 <header>
   <h1><a href="../yeon.html" aria-label="domodachill"><img class="wm" src="logo.svg" alt="domodachill"></a></h1>
-  <label id="zoomw" title="thumbnail size"><input type="range" id="zoom" min="0" max="100" value="100" aria-label="thumbnail size"></label>
+  <label id="zoomw" title="thumbnail size"><input type="range" id="zoom" min="0" max="100" value="0" aria-label="thumbnail size"></label>
   <nav><button class="on" data-f="all">All</button><button data-f="img">Photo</button><button data-f="vid">Video</button></nav>
   <div id="dates" hidden></div>
 </header>
@@ -200,6 +200,7 @@ const all=[...videos.map(v=>({...v,ty:'vid'})),...items.map(i=>({...i,ty:'img'})
   .filter(i=>!EXCLUDE_YEARS.some(y=>String(i.d).endsWith(y)));
 const g=document.getElementById('g');
 const GAP=1;
+if('scrollRestoration' in history)history.scrollRestoration='manual';
 /* ---- edit mode: mark photos to delete (?edit=1). Marks are kept in localStorage and sent to the dev server. ---- */
 const EDIT=new URLSearchParams(location.search).has('edit');
 const marks=new Set(JSON.parse(localStorage.getItem('gal_marks')||'[]'));
@@ -222,7 +223,7 @@ function stepP(P,m,dt){
   const a=(-K*(P.v-P.t)-c*P.vel)/m;P.vel+=a*dt;P.v+=P.vel*dt;
   if(Math.abs(P.v-P.t)<.05&&Math.abs(P.vel)<.5){P.v=P.t;P.vel=0;return false}return true;
 }
-let Z=100;   // thumbnail size slider: 100 = normal, 0 = as many columns as fit the whole gallery on one screen
+let Z=0;   // thumbnail size slider (starts at the smallest size): 100 = normal, 0 = as many columns as fit the whole gallery on one screen
 function baseCols(){const w=innerWidth;return w>1400?6:w>1000?5:w>700?4:w>480?3:2}
 const phone=()=>innerWidth<=640;
 function cols(){
@@ -305,27 +306,8 @@ function tick(now){
 }
 
 const src=it=>it.ty==='vid'?it.poster:`thumb/${it.n}.webp`;
-/* ---- loading: replay the intro until every image is ready, then let the last pass finish ---- */
-function preload(){
-  const root=document.documentElement;let loaded=false;
-  const imgs=Promise.all(all.slice(0,48).map(it=>new Promise(res=>{const im=new Image();im.src=src(it);
-    (im.decode?im.decode():Promise.resolve()).catch(()=>{}).then(res)}))).then(()=>{loaded=true});
-  const introDone=()=>new Promise(res=>{
-    if(root.classList.contains('is-done'))return setTimeout(res,1000);
-    new MutationObserver((m,o)=>{if(root.classList.contains('is-done')){o.disconnect();setTimeout(res,1000)}})
-      .observe(root,{attributes:true,attributeFilter:['class']});
-  });
-  return (async()=>{
-    for(;;){
-      await introDone();
-      if(loaded)return;
-      if(window.__intro&&window.__intro.play)window.__intro.play();else return imgs;
-    }
-  })();
-}
-
-function build(){
-  g.innerHTML='';exp=-1;
+/* ---- list for the current tab ---- */
+function makeList(){
   const list=all.filter(i=>(filter==='all'||i.ty===filter)&&(!dateF||filter!=='img'||i.d===dateF));
   if(filter==='img'){const dir=dateF?1:-1;list.sort((x,y)=>(x.s<y.s?-1:x.s>y.s?1:0)*dir)}   // Photo: All dates = newest first, a single date = oldest first
   /* All = loosely ordered by colour (red -> orange -> yellow -> green -> blue -> indigo -> violet), then the
@@ -334,11 +316,18 @@ function build(){
     const JIT=40,rnd=()=>Math.random()*2-1;
     const key=i=>i.c>=0?i.c+rnd()*JIT:360+(i.v||0)*3.6+rnd()*JIT*.8;
     list.forEach(i=>i._k=key(i));list.sort((a,b)=>a._k-b._k);
+    const v=list.filter(i=>i.ty==='vid');if(v.length){const pick=v[Math.floor(Math.random()*v.length)];list.splice(list.indexOf(pick),1);list.unshift(pick)}   // a video always comes first
   }
-  if(filter==='all'){const v=list.filter(i=>i.ty==='vid');if(v.length){const pick=v[Math.floor(Math.random()*v.length)];list.splice(list.indexOf(pick),1);list.unshift(pick)}}   // a video always comes first
+  return list;
+}
+
+/* tiles are built and positioned below the fold first ("held"); startRise() lets them come up once everything on screen is loaded */
+function build(list,hold){
+  holding=!!hold;scrollTo(0,0);
+  g.innerHTML='';exp=-1;
   tiles=list.map((it,i)=>{
     const el=document.createElement('div');el.className='it'+(it.ty==='vid'?' v':'');
-    const im=new Image();im.alt=it.n;im.loading='lazy';im.decoding='async';im.src=src(it);
+    const im=new Image();im.alt=it.n;im.decoding='async';   // src is set by layout() (micro or normal thumbnail, depending on the tile size)
     const info=document.createElement('div');info.className='info';
     info.innerHTML=`<b>${it.d} &middot; ${it.k}</b>${it.t} KST${it.l?' &middot; '+it.l:''}`;
     const x=document.createElement('div');x.className='x';x.textContent='✕';
@@ -349,24 +338,65 @@ function build(){
       mk.onclick=e=>{e.stopPropagation();const k=mkey(it);marks.has(k)?marks.delete(k):marks.add(k);el.classList.toggle('marked',marks.has(k));saveMarks()};
       el.append(ov,mk);if(marks.has(mkey(it)))el.classList.add('marked');
     }
-    const T={it,el,im,x:mk(0),y:mk(0),w:mk(0),h:mk(0),oy:mk(0),start:0,on:false,m:1};
+    const T={it,el,im,x:mk(0),y:mk(0),w:mk(0),h:mk(0),oy:mk(0),start:0,on:false,m:1,rd:null};
     el.onclick=()=>toggle(i);return T;
   });
   document.getElementById('count').textContent=tiles.length+' items';
-  /* first visit: the first tile (a video in All) is already open, big and playing when the tiles appear */
-  if(firstLoad&&filter==='all'&&tiles[0]&&tiles[0].it.ty==='vid'){exp=0;open(0)}
-  firstLoad=false;
-  /* rise up from below the fold, springing into place */
-  const vh=innerHeight;
+  /* whenever All is shown: the first tile (a video) is already open, big and playing when the tiles appear */
+  if(filter==='all'&&tiles[0]&&tiles[0].it.ty==='vid'){exp=0;open(0)}
   document.documentElement.classList.add('intro');
-  setTimeout(()=>document.documentElement.classList.remove('intro'),2200);
   layout(-1,'init');
-  const now=performance.now();
+  const vh=innerHeight;
   tiles.forEach(T=>{
+    if(T.y.t>vh+300)return;
+    T.im.loading='eager';                         // everything near the first screen loads right away
     if(T.y.t>vh)return;
-    T.y.v=T.y.t+vh+80;T.y.vel=0;T.start=now+T.y.t*.22+(T.x.t/W)*60;T.on=true;paint(T);
+    T.y.v=T.y.t+vh+80;T.y.vel=0;T.rd=T.y.t*.22+(T.x.t/W)*60;paint(T);
   });
+  g.style.visibility=hold?'hidden':'';   // while held, nothing of the gallery shows (not even tiles that sit below the first screen)
+  if(!hold)startRise();
+}
+function startRise(){
+  g.style.visibility='';
+  const now=performance.now();
+  holding=false;scrollTo(0,0);
+  const v=tiles[0]&&tiles[0].el.querySelector('video');if(v){try{v.currentTime=0}catch(e){}playVid(v)}   // the opening video starts only now, when the screen appears
+  tiles.forEach(T=>{if(T.rd!=null){T.start=now+T.rd;T.on=true;T.rd=null}});
+  setTimeout(()=>document.documentElement.classList.remove('intro'),2200);
   kick();
+}
+/* resolves when the images near the first screen (and the opening video) are ready */
+function waitTiles(){
+  const vh=innerHeight;
+  const pend=tiles.filter(T=>T.y.t<=vh+300).map(T=>new Promise(res=>{const im=T.im;
+    if(im.complete&&im.naturalWidth)return res();im.addEventListener('load',res,{once:true});im.addEventListener('error',res,{once:true})}));
+  const v=tiles[0]&&tiles[0].el.querySelector('video');
+  if(v)pend.push(new Promise(res=>{if(v.readyState>=3)return res();v.addEventListener('canplay',res,{once:true});v.addEventListener('error',res,{once:true})}));
+  return Promise.race([Promise.all(pend),new Promise(res=>setTimeout(res,15000))]);
+}
+/* tab / date change: build while hidden, wait until loaded, then let the tiles rise */
+async function rebuild(){
+  const my=++rebuildId;build(makeList(),true);await waitTiles();if(my===rebuildId)startRise();
+}
+let rebuildId=0,holding=false;
+function playVid(v){v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}
+/* first load: keep the logo intro looping until everything is ready, then let its last pass finish */
+async function boot(){
+  const root=document.documentElement;let loaded=false;
+  build(makeList(),true);
+  const ready=waitTiles().then(()=>{loaded=true});
+  const introDone=()=>new Promise(res=>{
+    if(root.classList.contains('is-done'))return setTimeout(res,1000);
+    new MutationObserver((m,o)=>{if(root.classList.contains('is-done')){o.disconnect();setTimeout(res,1000)}})
+      .observe(root,{attributes:true,attributeFilter:['class']});
+  });
+  for(;;){
+    await introDone();
+    if(loaded)break;
+    if(window.__intro&&window.__intro.play)window.__intro.play();else{await ready;break}
+  }
+  document.body.classList.add('ready');document.getElementById('loader').classList.add('done');
+  startRise();
 }
 
 function toggle(i){
@@ -385,8 +415,8 @@ function open(i){
   if(T.it.ty==='vid'){
     const bd=document.createElement('div');bd.className='bd';bd.style.backgroundImage=`url(${T.it.poster})`;T.im.after(bd);
     let v=T.auto;T.auto=null;
-    if(v){v.classList.remove('auto');v.muted=false;v.controls=true;v.onclick=e=>e.stopPropagation();v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}
-    else{v=document.createElement('video');v.src=T.it.src;v.controls=true;v.playsInline=true;v.loop=true;v.poster=T.it.poster;v.onclick=e=>e.stopPropagation();bd.after(v);v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}
+    if(v){v.classList.remove('auto');v.muted=false;v.controls=true;v.onclick=e=>e.stopPropagation();playVid(v)}
+    else{v=document.createElement('video');v.src=T.it.src;v.controls=true;v.playsInline=true;v.loop=true;v.poster=T.it.poster;v.preload='auto';v.onclick=e=>e.stopPropagation();bd.after(v);if(!holding)playVid(v)}
   }
   else{const f=new Image();f.src=`full/${T.it.n}.webp`;f.className='full';f.onload=()=>f.classList.add('ld');T.im.after(f);T.full=f}
 }
@@ -402,11 +432,12 @@ function drawDates(){
   datesEl.innerHTML='';
   [['','All dates'],...ds.map(d=>[d,d])].forEach(([v,label])=>{
     const b=document.createElement('button');b.textContent=label;b.className=v===dateF?'on':'';
-    b.onclick=()=>{dateF=v;drawDates();scrollTo(0,0);build()};datesEl.append(b);
+    b.onclick=()=>{dateF=v;drawDates();scrollTo(0,0);rebuild()};datesEl.append(b);
   });
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  document.querySelector('nav .on').classList.remove('on');b.classList.add('on');filter=b.dataset.f;dateF='';drawDates();scrollTo(0,0);build()});
+  document.querySelector('nav .on').classList.remove('on');b.classList.add('on');filter=b.dataset.f;dateF='';Z=filter==='all'?0:100;zoomEl.value=Z;   // All starts at the smallest size, Photo/Video at the normal size
+  drawDates();scrollTo(0,0);rebuild()});
 const zoomEl=document.getElementById('zoom');let zq=0;
 zoomEl.oninput=()=>{Z=+zoomEl.value;if(exp>=0){close(exp);exp=-1}if(zq)return;zq=requestAnimationFrame(()=>{zq=0;layout(-1,'init')})};   // snap while dragging: stays smooth with 1000+ tiles
 let rq=0;addEventListener('resize',()=>{if(rq)return;rq=requestAnimationFrame(()=>{rq=0;layout(-1,'resize')})});
@@ -421,7 +452,7 @@ if(EDIT){
   document.getElementById('mcopy').onclick=()=>{const t=[...marks].join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>prompt('Marked list',t))};
   pruneMarks();saveMarks();
 }
-preload().then(()=>{build();document.body.classList.add('ready');document.getElementById('loader').classList.add('done')});
+boot();
 </script>
 <!-- 주소 뒤에 ?debug=1 을 붙이면 하늘 시간바(sky-debug.js)가 뜬다. -->
 <script>
