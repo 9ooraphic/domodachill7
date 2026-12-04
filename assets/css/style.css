@@ -67,7 +67,7 @@ body {
 }
 
 .word path { fill: var(--ink); }
-.ball .ink { fill: #fff; }
+.ball .ink { fill: var(--ink); }
 
 /* 7 안쪽으로 뒤가 비치지 않게 깔아둔 흰 면 */
 .ball .paper { fill: none; }   /* 7 은 뚫려서 하늘이 비친다 */

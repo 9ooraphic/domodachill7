@@ -45,6 +45,16 @@
 
   <script src="assets/js/sky.js?v=4"></script>
   <script src="assets/js/weather.js?v=3"></script>
+  <script>
+  /* logo colour follows the sky: white at night, #424243 by day (same rule as the gallery menu) */
+  (function () {
+    function tone() {
+      var l = window.SKY && typeof SKY.lum === 'number' ? SKY.lum : .68;
+      document.documentElement.style.setProperty('--ink', l < .5 ? '#ffffff' : '#424243');
+    }
+    tone(); setInterval(tone, 400);
+  })();
+  </script>
   <script src="assets/js/intro.js"></script>
 <!-- 주소 뒤에 ?debug=1 을 붙이면 하늘 시간바(sky-debug.js)가 뜬다. -->
 <script>
