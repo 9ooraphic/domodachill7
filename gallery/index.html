@@ -382,6 +382,7 @@ let rebuildId=0,holding=false;
 function playVid(v){v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}
 /* first load: keep the logo intro looping until everything is ready, then let its last pass finish */
 async function boot(){
+  if(phone()){Z=100;zoomEl.value=100}   // phones: start at the normal size (slider at the right)
   const root=document.documentElement;let loaded=false;
   build(makeList(),true);
   const ready=waitTiles().then(()=>{loaded=true});
@@ -436,7 +437,7 @@ function drawDates(){
   });
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  document.querySelector('nav .on').classList.remove('on');b.classList.add('on');filter=b.dataset.f;dateF='';Z=filter==='all'?0:100;zoomEl.value=Z;   // All starts at the smallest size, Photo/Video at the normal size
+  document.querySelector('nav .on').classList.remove('on');b.classList.add('on');filter=b.dataset.f;dateF='';Z=filter==='all'&&!phone()?0:100;zoomEl.value=Z;   // desktop: All starts at the smallest size, Photo/Video at the normal size; phones: always the normal size (rightmost)
   drawDates();scrollTo(0,0);rebuild()});
 const zoomEl=document.getElementById('zoom');let zq=0;
 zoomEl.oninput=()=>{Z=+zoomEl.value;if(exp>=0){close(exp);exp=-1}if(zq)return;zq=requestAnimationFrame(()=>{zq=0;layout(-1,'init')})};   // snap while dragging: stays smooth with 1000+ tiles
